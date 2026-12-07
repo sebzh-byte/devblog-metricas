@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Métricas · Mi dev-blog</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Marcellus&family=Nunito:wght@500;700;800&family=Quicksand:wght@600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="top">
+    <div class="brand"><span class="vinyl"></span><div><b>Mi dev-blog</b><small>API de métricas</small></div></div>
+    <nav><a href="#uso">Cómo usarla</a><a href="/api/stats" target="_blank">/api/stats</a></nav>
+  </header>
+
+  <main>
+    <section class="hero">
+      <h1>¿Quién visita mis sitios?</h1>
+      <p>Visitas de la landing, el blog y la landing del CMS, contadas por página, día y origen.</p>
+      <span id="storage" class="pill"></span>
+    </section>
+
+    <section class="cards">
+      <article class="card stat"><span>Visitas totales</span><b id="total">–</b></article>
+      <article class="card stat"><span>Hoy</span><b id="hoy">–</b></article>
+      <article class="card stat"><span>Sitios medidos</span><b id="nsitios">–</b></article>
+    </section>
+
+    <section class="card">
+      <div class="head"><h2>Últimos 14 días</h2>
+        <select id="sitio"><option value="">Todos los sitios</option></select></div>
+      <div id="chart" class="chart"></div>
+    </section>
+
+    <section class="grid2">
+      <article class="card"><h2 id="t-list">Sitios</h2><ol id="lista" class="list"></ol></article>
+      <article class="card"><h2>Origen de las visitas</h2><ol id="origenes" class="list"><li class="muted">Elige un sitio arriba</li></ol></article>
+    </section>
+
+    <section class="card" id="uso">
+      <h2>Cómo medir un sitio</h2>
+      <p>Pega esta línea antes de <code>&lt;/body&gt;</code> en cada sitio y cambia <code>data-site</code> por su nombre:</p>
+      <pre id="snippet"></pre>
+      <h3>Rutas de la API</h3>
+      <table>
+        <tr><th>Método</th><th>Ruta</th><th>Qué hace</th></tr>
+        <tr><td><span class="m post">POST</span></td><td><code>/api/collect</code></td><td>Registra una visita <code>{ site, path, ref }</code></td></tr>
+        <tr><td><span class="m get">GET</span></td><td><code>/api/stats</code></td><td>Resumen de todos los sitios</td></tr>
+        <tr><td><span class="m get">GET</span></td><td><code>/api/stats?site=blog</code></td><td>Páginas, días y orígenes de un sitio</td></tr>
+        <tr><td><span class="m del">DELETE</span></td><td><code>/api/stats?site=blog</code></td><td>Reinicia un sitio (pide <code>ADMIN_TOKEN</code>)</td></tr>
+        <tr><td><span class="m get">GET</span></td><td><code>/api/health</code></td><td>Estado del servicio</td></tr>
+      </table>
+    </section>
+  </main>
+  <footer>Mi dev-blog · API de métricas</footer>
+
+<script>
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+$('#snippet').textContent = `<script src="${location.origin}/metrics.js" data-site="blog" defer><\/script>`;
+
+function bars(days) {
+  const max = Math.max(1, ...days.map((d) => d.visits));
+  $('#chart').innerHTML = days.map((d) => {
+    const [, m, day] = d.day.split('-');
+    return `<div class="bar" title="${d.day}: ${d.visits} visitas"><span class="v">${d.visits || ''}</span>
+      <i style="height:${Math.max(3, (d.visits / max) * 100)}%"></i><span class="d">${Number(day)}/${Number(m)}</span></div>`;
+  }).join('');
+}
+function list(el, items, empty) {
+  el.innerHTML = items.length
+    ? items.map((x) => `<li><span>${esc(x.name)}</span><b>${x.visits}</b></li>`).join('')
+    : `<li class="muted">${empty}</li>`;
+}
+
+async function load() {
+  const site = $('#sitio').value;
+  const r = await fetch('/api/stats' + (site ? '?site=' + encodeURIComponent(site) : ''), { cache: 'no-store' });
+  const d = await r.json();
+  if (!site) {
+    $('#storage').textContent = d.storage === 'upstash-redis' ? 'Guardando en Upstash Redis' : 'Modo prueba: guardando en memoria';
+    $('#total').textContent = d.total; $('#hoy').textContent = d.today; $('#nsitios').textContent = d.sites.length;
+    const sel = $('#sitio'), cur = sel.value;
+    sel.innerHTML = '<option value="">Todos los sitios</option>' + d.sites.map((s) => `<option>${esc(s.name)}</option>`).join('');
+    sel.value = cur;
+    $('#t-list').textContent = 'Sitios';
+    list($('#lista'), d.sites, 'Aún no hay visitas. Pega el script en tus sitios.');
+    $('#origenes').innerHTML = '<li class="muted">Elige un sitio arriba</li>';
+  } else {
+    $('#t-list').textContent = 'Páginas más vistas';
+    list($('#lista'), d.pages, 'Sin visitas todavía');
+    list($('#origenes'), d.referrers, 'Sin visitas todavía');
+  }
+  bars(d.days);
+}
+$('#sitio').addEventListener('change', load);
+load();
+setInterval(load, 15000);
+</script>
+</body>
+</html>

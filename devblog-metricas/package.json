@@ -1,0 +1,8 @@
+{
+  "name": "devblog-metricas",
+  "version": "1.0.0",
+  "private": true,
+  "description": "API de métricas para los sitios estáticos del dev-blog (visitas por sitio, página, día y origen).",
+  "scripts": { "dev": "node dev.js", "start": "node dev.js" },
+  "engines": { "node": ">=20" }
+}
